@@ -1,24 +1,32 @@
 
 import json
 import sys
+import os
+import shutil
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 from urllib.parse import urlparse
 
 if getattr(sys, "frozen", False):
-    BASE_DIR = Path(sys.executable).parent
+    BASE_DIR = Path(sys.executable).resolve().parent
 else:
     BASE_DIR = Path(__file__).resolve().parent
 
 CATALOG = BASE_DIR / "catalog.json"
+GAMES_DIR = BASE_DIR / "Games"
+COVERS_DIR = BASE_DIR / "Covers"
+
+GAMES_DIR.mkdir(exist_ok=True)
+COVERS_DIR.mkdir(exist_ok=True)
+
 
 class MustiGameManager:
     def __init__(self, root):
         self.root = root
         self.root.title("Musti Game Manager")
-        self.root.geometry("560x650")
-        self.root.minsize(420, 550)
+        self.root.geometry("580x700")
+        self.root.minsize(440, 580)
 
         self.game_file = ""
         self.cover_file = ""
@@ -35,69 +43,94 @@ class MustiGameManager:
         main.pack(fill="both", expand=True)
 
         ttk.Label(
-            main, text="MUSTI GAME MANAGER",
-            font=("Arial", 19, "bold")
+            main,
+            text="MUSTI GAME MANAGER",
+            font=("Arial", 20, "bold")
         ).pack(pady=12)
 
         ttk.Label(main, text="Oyun adı").pack(anchor="w")
-        ttk.Entry(main, textvariable=self.title_var).pack(fill="x", pady=5)
+        ttk.Entry(
+            main, textvariable=self.title_var
+        ).pack(fill="x", pady=5)
 
         ttk.Label(main, text="Sürüm").pack(anchor="w")
-        ttk.Entry(main, textvariable=self.version_var).pack(fill="x", pady=5)
+        ttk.Entry(
+            main, textvariable=self.version_var
+        ).pack(fill="x", pady=5)
 
         ttk.Label(main, text="Açıklama").pack(anchor="w")
         self.description = tk.Text(main, height=5)
         self.description.pack(fill="x", pady=5)
 
         ttk.Button(
-            main, text="Oyun Dosyası Seç",
+            main,
+            text="Oyun Dosyası Seç",
             command=self.choose_game
         ).pack(fill="x", pady=7)
 
-        self.game_label = ttk.Label(main, text="Henüz dosya seçilmedi")
+        self.game_label = ttk.Label(
+            main, text="Henüz oyun seçilmedi"
+        )
         self.game_label.pack(anchor="w")
 
         ttk.Button(
-            main, text="Kapak Resmi Seç",
+            main,
+            text="Kapak Resmi Seç",
             command=self.choose_cover
         ).pack(fill="x", pady=7)
 
-        self.cover_label = ttk.Label(main, text="Henüz resim seçilmedi")
+        self.cover_label = ttk.Label(
+            main, text="Henüz kapak seçilmedi"
+        )
         self.cover_label.pack(anchor="w")
 
-        ttk.Label(main, text="İndirme bağlantısı (HTTPS)").pack(anchor="w", pady=(12, 0))
-        ttk.Entry(main, textvariable=self.download_var).pack(fill="x", pady=5)
+        ttk.Label(
+            main, text="İndirme bağlantısı (isteğe bağlı)"
+        ).pack(anchor="w", pady=(12, 0))
 
-        ttk.Label(main, text="Kapak resmi bağlantısı (HTTPS)").pack(anchor="w")
-        ttk.Entry(main, textvariable=self.cover_url_var).pack(fill="x", pady=5)
+        ttk.Entry(
+            main, textvariable=self.download_var
+        ).pack(fill="x", pady=5)
+
+        ttk.Label(
+            main, text="Kapak bağlantısı (isteğe bağlı)"
+        ).pack(anchor="w")
+
+        ttk.Entry(
+            main, textvariable=self.cover_url_var
+        ).pack(fill="x", pady=5)
 
         ttk.Button(
-            main, text="KATALOĞU AÇ",
+            main,
+            text="KATALOĞU AÇ",
             command=self.open_catalog
         ).pack(fill="x", pady=(18, 7))
 
         ttk.Button(
-            main, text="OYUNU KATALOĞA EKLE",
+            main,
+            text="OYUNU KATALOĞA EKLE",
             command=self.add_game
         ).pack(fill="x", pady=7)
 
         ttk.Label(
             main,
-            text="Musti Depo | Musti Studios",
-            font=("Arial", 9)
+            text="Musti Depo | Musti Studios"
         ).pack(side="bottom", pady=12)
 
     def choose_game(self):
         path = filedialog.askopenfilename(
             title="Oyun dosyasını seç",
             filetypes=[
-                ("Oyun dosyaları", "*.zip *.exe *.7z"),
+                ("Oyun dosyaları", "*.zip *.exe *.7z *.pbp"),
                 ("Tüm dosyalar", "*.*")
             ]
         )
+
         if path:
             self.game_file = path
-            self.game_label.config(text=Path(path).name)
+            self.game_label.config(
+                text=Path(path).name
+            )
 
     def choose_cover(self):
         path = filedialog.askopenfilename(
@@ -106,49 +139,67 @@ class MustiGameManager:
                 ("Resimler", "*.png *.jpg *.jpeg *.webp")
             ]
         )
+
         if path:
             self.cover_file = path
-            self.cover_label.config(text=Path(path).name)
+            self.cover_label.config(
+                text=Path(path).name
+            )
 
     def valid_url(self, value):
+        if not value:
+            return True
+
         parsed = urlparse(value)
-        return parsed.scheme == "https" and bool(parsed.netloc)
+        return (
+            parsed.scheme == "https"
+            and bool(parsed.netloc)
+        )
 
     def load_catalog(self):
         if not CATALOG.exists():
             return {"games": []}
 
         try:
-            with open(CATALOG, "r", encoding="utf-8") as file:
-                data = json.load(file)
+            with open(CATALOG, "r", encoding="utf-8") as f:
+                data = json.load(f)
 
             if isinstance(data, list):
                 return {"games": data}
 
-            if isinstance(data, dict) and isinstance(data.get("games"), list):
+            if isinstance(data, dict) and isinstance(
+                data.get("games"), list
+            ):
                 return data
 
             raise ValueError("Katalog biçimi hatalı.")
 
         except Exception as error:
-            messagebox.showerror("Hata", f"Katalog okunamadı:\n{error}")
+            messagebox.showerror(
+                "Hata", f"Katalog okunamadı:\n{error}"
+            )
             return None
 
     def add_game(self):
         name = self.title_var.get().strip()
-        version = self.version_var.get().strip()
-        description = self.description.get("1.0", "end").strip()
+        version = self.version_var.get().strip() or "1.0"
+        description = self.description.get(
+            "1.0", "end"
+        ).strip()
+
         download_url = self.download_var.get().strip()
         cover_url = self.cover_url_var.get().strip()
 
         if not name:
-            messagebox.showwarning("Eksik bilgi", "Oyun adını yaz.")
+            messagebox.showwarning(
+                "Eksik bilgi", "Oyun adını yaz."
+            )
             return
 
-        if not download_url or not self.valid_url(download_url):
+        if download_url and not self.valid_url(download_url):
             messagebox.showwarning(
                 "Bağlantı hatası",
-                "Geçerli bir HTTPS indirme bağlantısı gir."
+                "İndirme bağlantısı HTTPS olmalı."
             )
             return
 
@@ -156,6 +207,13 @@ class MustiGameManager:
             messagebox.showwarning(
                 "Bağlantı hatası",
                 "Kapak bağlantısı HTTPS olmalı."
+            )
+            return
+
+        if not download_url and not self.game_file:
+            messagebox.showwarning(
+                "Eksik dosya",
+                "Bir oyun dosyası seç veya indirme bağlantısı gir."
             )
             return
 
@@ -171,33 +229,78 @@ class MustiGameManager:
                 )
                 return
 
+        local_game = ""
+
+        if self.game_file:
+            source = Path(self.game_file)
+            destination = GAMES_DIR / source.name
+
+            try:
+                if source.resolve() != destination.resolve():
+                    shutil.copy2(source, destination)
+                local_game = f"Games/{destination.name}"
+            except Exception as error:
+                messagebox.showerror(
+                    "Dosya kopyalama hatası", str(error)
+                )
+                return
+
+        cover = cover_url
+
+        if self.cover_file:
+            source = Path(self.cover_file)
+            destination = COVERS_DIR / source.name
+
+            try:
+                if source.resolve() != destination.resolve():
+                    shutil.copy2(source, destination)
+                cover = f"Covers/{destination.name}"
+            except Exception as error:
+                messagebox.showerror(
+                    "Kapak kopyalama hatası", str(error)
+                )
+                return
+
         game = {
             "title": name,
-            "version": version or "1.0",
+            "version": version,
             "description": description,
             "url": download_url,
-            "cover": cover_url
+            "cover": cover,
+            "local_file": local_game
         }
 
         catalog["games"].append(game)
 
         try:
-            with open(CATALOG, "w", encoding="utf-8") as file:
+            with open(CATALOG, "w", encoding="utf-8") as f:
                 json.dump(
-                    catalog, file,
+                    catalog,
+                    f,
                     ensure_ascii=False,
                     indent=4
                 )
 
             messagebox.showinfo(
                 "Başarılı",
-                "Oyun catalog.json dosyasına eklendi!\n\n"
-                "Şimdi güncellenen catalog.json dosyasını "
-                "Musti Depo klasörüne yüklemelisin."
+                "Oyun kataloğa eklendi!\n\n"
+                "catalog.json dosyası güncellendi."
             )
 
+            self.title_var.set("")
+            self.version_var.set("1.0")
+            self.download_var.set("")
+            self.cover_url_var.set("")
+            self.description.delete("1.0", "end")
+            self.game_file = ""
+            self.cover_file = ""
+            self.game_label.config(text="Henüz oyun seçilmedi")
+            self.cover_label.config(text="Henüz kapak seçilmedi")
+
         except Exception as error:
-            messagebox.showerror("Kayıt hatası", str(error))
+            messagebox.showerror(
+                "Kayıt hatası", str(error)
+            )
 
     def open_catalog(self):
         if not CATALOG.exists():
@@ -207,7 +310,6 @@ class MustiGameManager:
             )
             return
 
-        import os
         os.startfile(str(CATALOG))
 
 
@@ -215,4 +317,4 @@ if __name__ == "__main__":
     root = tk.Tk()
     app = MustiGameManager(root)
     root.mainloop()
-      
+
